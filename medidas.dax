@@ -1,0 +1,127 @@
+/* =====================================================================
+   Projeto B DIO Power BI Analyst - Relatorios Dinamicos com Parametros
+   Autor: Rodrigo Andrade (github.com/R82andrade)
+
+   Base: Financial Sample (700 registros, set/2013 a dez/2014).
+   Premissa: a tabela importada se chama 'Financial Sample'. Se a sua
+   tiver outro nome, troque nas referencias abaixo.
+
+   Como usar:
+   1) Crie as 4 medidas da secao 1 (Modelagem > Nova medida).
+   2) Crie os 2 parametros de campos da secao 2 pela interface
+      (Modelagem > Novo parametro > Campos) OU cole as tabelas DAX
+      equivalentes (Modelagem > Nova tabela). O resultado e o mesmo:
+      o Power BI gera exatamente uma tabela calculada nesse formato.
+   3) Arraste a coluna do parametro para um slicer (segmentacao de
+      dados) e para o eixo/valor do visual, conforme a secao 3.
+   ===================================================================== */
+
+
+/* ---------------------------------------------------------------------
+   1) MEDIDAS BASE
+   Formatos sugeridos (Ferramentas de medida > Formato):
+     Total Sales / Total Profit -> Moeda (US$), 0 casas decimais
+     Total Unidades             -> Numero inteiro, separador de milhar
+     Margem %                   -> Percentual, 1 casa decimal
+   --------------------------------------------------------------------- */
+
+// Vendas liquidas totais (ja descontados os descontos da base).
+Total Sales =
+SUM ( 'Financial Sample'[Sales] )
+
+// Lucro total (pode ser negativo no recorte, ex.: Enterprise).
+Total Profit =
+SUM ( 'Financial Sample'[Profit] )
+
+// Unidades vendidas no recorte.
+Total Unidades =
+SUM ( 'Financial Sample'[Units Sold] )
+
+// Margem de lucro: lucro dividido pelas vendas do MESMO recorte.
+// DIVIDE evita erro de divisao por zero (retorna BLANK nesse caso).
+// Formato percentual: 0,1423 aparece como 14,2%.
+Margem % =
+DIVIDE ( [Total Profit], [Total Sales] )
+
+
+/* ---------------------------------------------------------------------
+   2) PARAMETROS DE CAMPOS (field parameters)
+
+   Cada linha da tabela e: { "rotulo exibido", NAMEOF(campo), ordem }.
+   - O rotulo e o texto que aparece no slicer (pode ser em portugues,
+     mesmo com a coluna em ingles).
+   - NAMEOF guarda a referencia ao campo/medida; e ele que permite ao
+     visual trocar de campo quando o slicer muda.
+   - A ordem define a sequencia das opcoes no slicer.
+
+   Pela interface: Modelagem > Novo parametro > Campos, nomeie o
+   parametro, adicione os campos, marque "Adicionar segmentacao de
+   dados a esta pagina" e confirme. O Power BI cria a tabela abaixo.
+   --------------------------------------------------------------------- */
+
+// Visao 1 - parametro por CATEGORIAS (entra no eixo do visual).
+Parametro Categoria =
+{
+    ( "Segmento", NAMEOF ( 'Financial Sample'[Segment] ), 0 ),
+    ( "Produto",  NAMEOF ( 'Financial Sample'[Product] ), 1 ),
+    ( "País",     NAMEOF ( 'Financial Sample'[Country] ), 2 )
+}
+
+// Visao 2 - parametro por VALORES / metricas (entra no valor do visual).
+// Repare que aqui entram MEDIDAS, nao colunas: o parametro de campos
+// aceita os dois, e e isso que permite trocar Vendas por Lucro etc.
+Parametro Metrica =
+{
+    ( "Vendas",   NAMEOF ( [Total Sales] ),    0 ),
+    ( "Lucro",    NAMEOF ( [Total Profit] ),   1 ),
+    ( "Unidades", NAMEOF ( [Total Unidades] ), 2 ),
+    ( "Margem %", NAMEOF ( [Margem %] ),       3 )
+}
+
+
+/* ---------------------------------------------------------------------
+   3) COMO MONTAR AS DUAS VISOES
+
+   Visao 1 - Categorias (segmento / produto / pais):
+     - Slicer: coluna 'Parametro Categoria'[Parametro Categoria]
+       (selecao unica).
+     - Grafico de barras: eixo Y = 'Parametro Categoria'
+       [Parametro Categoria]; valor X = [Total Sales].
+     - Segundo grafico igual, com valor X = [Total Profit].
+     - Trocar o slicer troca o agrupamento dos dois graficos juntos.
+
+   Visao 2 - Valores (vendas / lucro / unidades / margem):
+     - Slicer: coluna 'Parametro Metrica'[Parametro Metrica]
+       (selecao unica).
+     - Grafico de barras: eixo Y = 'Financial Sample'[Segment];
+       valor X = 'Parametro Metrica'[Parametro Metrica].
+     - Trocar o slicer troca a medida exibida no mesmo grafico.
+
+   Titulos dinamicos (opcional, recomendado):
+     Crie a medida abaixo e ligue em Formato do visual > Titulo >
+     fx (valor do campo). O titulo acompanha a selecao do slicer.
+   --------------------------------------------------------------------- */
+
+Titulo Dinamico Categoria =
+"Vendas e lucro por " & LOWER ( SELECTEDVALUE ( 'Parametro Categoria'[Parametro Categoria], "segmento" ) )
+
+Titulo Dinamico Metrica =
+SELECTEDVALUE ( 'Parametro Metrica'[Parametro Metrica], "Vendas" ) & " por segmento"
+
+
+/* ---------------------------------------------------------------------
+   4) OBSERVACOES PRATICAS
+
+   - Formato ao trocar de metrica: cada medida mantem o seu formato
+     (moeda, inteiro, percentual) quando entra pelo parametro, entao
+     Margem % aparece como % e Vendas/Lucro como US$ sem ajuste extra.
+     Confira apenas o eixo: em "Unidades" a escala e bem maior que em
+     "Margem %"; deixe o eixo automatico (sem maximo fixo).
+   - Valor negativo: no recorte Lucro, Enterprise fica negativo
+     (US$ -0,61 mi). Use formatacao condicional nas barras
+     (valor < 0 em vermelho) para o alerta ficar visivel.
+   - Selecao unica no slicer: em Formato da segmentacao, ative
+     "Selecao unica" para o visual nao somar campos diferentes.
+   - Nao crie relacionamento entre a tabela do parametro e a base:
+     parametros de campos funcionam desconectados, por design.
+   ===================================================================== */
